@@ -303,6 +303,9 @@
         document.addEventListener('DOMContentLoaded', function() {
             updateTimestamp();
             setInterval(updateTimestamp, 1000);
+            
+            // Start auto-refresh for records
+            setInterval(refreshRecords, 5000); // Refresh every 5 seconds
         });
 
         function updateTimestamp() {
@@ -311,6 +314,122 @@
             const lastUpdateElement = document.getElementById('lastUpdate');
             if (lastUpdateElement) {
                 lastUpdateElement.textContent = timeString;
+            }
+        }
+
+        // Auto-refresh records function
+        function refreshRecords() {
+            $.ajax({
+                url: "/api/records/",
+                method: "GET",
+                success: function (data) {
+                    updateRecordsTable(data);
+                    updateStatistics(data);
+                    // Update last refresh time
+                    updateTimestamp();
+                },
+                error: function (xhr, status, error) {
+                    console.log("Error fetching records:", error);
+                    // Show error message if table is empty
+                    const tbody = $("#myTable tbody");
+                    if (tbody.children().length === 0) {
+                        tbody.html(`
+                            <tr>
+                                <td colspan="7" style="text-align: center; color: var(--danger); padding: 2rem;">
+                                    <i class="fas fa-exclamation-triangle"></i> Unable to load records. Retrying...
+                                </td>
+                            </tr>
+                        `);
+                    }
+                }
+            });
+        }
+
+        function updateRecordsTable(records) {
+            const tbody = $("#myTable tbody");
+            tbody.empty();
+
+            records.forEach(function (record) {
+                const speedLimit = (record.stationID && record.stationID.speed_limit) ? record.stationID.speed_limit : 50;
+                const speed = record.speed || 0;
+                const isViolation = speed > speedLimit;
+                const isWarning = speed > speedLimit - 10;
+                
+                const speedClass = isViolation ? 'speed-danger' : (isWarning ? 'speed-warning' : 'speed-normal');
+                const statusClass = isViolation ? 'speed-danger' : 'speed-normal';
+                
+                const dateFormatted = new Date(record.date).toLocaleDateString('en-GB');
+                
+                const row = $(`
+                    <tr>
+                        <td><span class="license-plate">${record.licenseplate_no || 'N/A'}</span></td>
+                        <td><span class="${speedClass}">${speed}</span></td>
+                        <td>${speedLimit}</td>
+                        <td class="date-column">${dateFormatted}</td>
+                        <td>
+                            <span class="${statusClass}">
+                                ${isViolation ? '<i class="fas fa-exclamation-triangle"></i> Violation' : '<i class="fas fa-check-circle"></i> Normal'}
+                            </span>
+                        </td>
+                        <td>
+                            ${record.vehicle_image_url ? 
+                                `<img src="${record.vehicle_image_url}" alt="Vehicle" class="record-image" onclick="showImageModal('${record.vehicle_image_url}', 'Vehicle Image')" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+                                 <div class="image-fallback" style="display:none;">No Image</div>` : 
+                                '<div class="image-fallback">No Image</div>'
+                            }
+                        </td>
+                        <td>
+                            ${record.license_plate_image_url ? 
+                                `<img src="${record.license_plate_image_url}" alt="License Plate" class="record-image" onclick="showImageModal('${record.license_plate_image_url}', 'License Plate')" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+                                 <div class="image-fallback" style="display:none;">No Image</div>` : 
+                                '<div class="image-fallback">No Image</div>'
+                            }
+                        </td>
+                    </tr>
+                `);
+                
+                tbody.append(row);
+            });
+            
+            // Re-apply current search filter if active
+            const searchInput = document.getElementById("searchInput").value;
+            if (searchInput) {
+                searchTable();
+            }
+        }
+
+        function updateStatistics(records) {
+            const totalRecords = records.length;
+            let violations = 0;
+            let compliant = 0;
+            
+            records.forEach(function(record) {
+                const speedLimit = (record.stationID && record.stationID.speed_limit) ? record.stationID.speed_limit : 50;
+                const speed = record.speed || 0;
+                
+                if (speed > speedLimit) {
+                    violations++;
+                } else {
+                    compliant++;
+                }
+            });
+            
+            // Update statistics display
+            const statsElements = document.querySelectorAll('.dashboard-grid .cyberpunk-card');
+            if (statsElements.length > 0) {
+                const totalElement = statsElements[0].querySelector('[style*="font-size: 1.5rem"]');
+                const violationsElement = statsElements[0].querySelectorAll('[style*="font-size: 1.5rem"]')[1];
+                const compliantElement = statsElements[0].querySelectorAll('[style*="font-size: 1.5rem"]')[2];
+                
+                if (totalElement) totalElement.textContent = totalRecords;
+                if (violationsElement) violationsElement.textContent = violations;
+                if (compliantElement) compliantElement.textContent = compliant;
+            }
+            
+            // Update database size in system status
+            const dbSizeElement = document.querySelector('[style*="color: var(--primary)"]');
+            if (dbSizeElement && dbSizeElement.textContent.includes('entries')) {
+                dbSizeElement.textContent = `${totalRecords} entries`;
             }
         }
 

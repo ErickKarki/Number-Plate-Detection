@@ -260,7 +260,8 @@ class RecordPagination(PageNumberPagination):
 def get_records(request):
     try:
         station = request.user.station
-        records = Record.objects.all()
+        # Optimize query with ordering and select_related for better performance
+        records = Record.objects.select_related('stationID').order_by('-date', '-id')
         serializer = RecordSerializer(records, many=True, context={'request': request})
         return Response(serializer.data)
     except Station.DoesNotExist:
