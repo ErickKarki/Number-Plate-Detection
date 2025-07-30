@@ -97,9 +97,22 @@ def get_mac_address():
 
 def get_speed_limit(request):
     try:
+        # Try new authentication system first
+        if hasattr(request, 'user') and request.user.is_authenticated:
+            try:
+                station = request.user.station
+                return station.speed_limit
+            except Station.DoesNotExist:
+                pass
+        
+        # Fallback to old session-based system for compatibility
         station_id = request.session.get('station_id')
         if station_id:
             station = Station.objects.get(id=station_id)
             return station.speed_limit
-    except:
-        return 15.0
+            
+        # If no station found, use default
+        return 50.0  # Default speed limit
+    except Exception as e:
+        print(f"Error getting speed limit: {e}")
+        return 50.0  # Default speed limit on error

@@ -1,8 +1,10 @@
 from django.db import models
+from django.contrib.auth.models import User
 
 # Create your models here.
 
 class Station(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='station', null=True, blank=True)
     areacode = models.PositiveIntegerField()
     location = models.CharField(max_length=80)
     mac_address = models.CharField(max_length=17)

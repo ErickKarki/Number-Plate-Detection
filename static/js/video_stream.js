@@ -2,6 +2,7 @@ let videoStream = false;
 let statsInterval = null;
 let retryCount = 0;
 const MAX_RETRIES = 3;
+let userStartedStream = false; // Flag to ensure stream only starts when user clicks
 
 // Enhanced notification system
 let notificationInterval = null;
@@ -33,7 +34,7 @@ function hideLoadingAndError() {
 
 function handleVideoError(event) {
     console.error('Video stream error:', event);
-    if (retryCount < MAX_RETRIES) {
+    if (retryCount < MAX_RETRIES && userStartedStream) {
         retryCount++;
         console.log(`Retrying video stream (${retryCount}/${MAX_RETRIES})...`);
         setTimeout(startCamera, 1000);
@@ -50,7 +51,15 @@ function handleVideoLoad() {
 }
 
 function startCamera() {
+    console.log('startCamera called - checking if user initiated:', userStartedStream);
     console.log({ startButton, stopButton });
+    
+    // Only start if user explicitly clicked the button
+    if (!userStartedStream) {
+        console.log('Stream start blocked - user must click Start Stream button');
+        return;
+    }
+    
     if (!videoStream) {
         showLoading();
         // Add timestamp to prevent caching
@@ -78,7 +87,7 @@ function startCamera() {
         if (!statsInterval) {
             statsInterval = setInterval(updateStats, 2000);
         }
-        console.log('Camera started');
+        console.log('Camera started by user');
     }
 }
 
@@ -90,6 +99,7 @@ function stopCamera() {
             videoElement.removeAttribute('src');
         }
         videoStream = false;
+        userStartedStream = false; // Reset the flag when stopping
 
         // Update UI
         if (startButton) startButton.disabled = false;
@@ -109,6 +119,7 @@ function stopCamera() {
 
         hideLoadingAndError();
         retryCount = 0;
+        console.log('Camera stopped - user must click Start Stream to restart');
     }
 }
 
@@ -122,33 +133,33 @@ document.addEventListener('DOMContentLoaded', function () {
     if (statusDot) statusDot.style.backgroundColor = 'var(--danger-color)';
     hideLoadingAndError();
 
-    // Add event listeners
+    // Ensure video element has no src attribute initially
     if (videoElement) {
+        videoElement.removeAttribute('src');
+        videoElement.src = '';
+        console.log('Video element src cleared - stream will not auto-start');
+        
+        // Add event listeners
         videoElement.addEventListener('error', handleVideoError);
         videoElement.addEventListener('load', handleVideoLoad);
     }
 
     if (startButton) {
-        startButton.addEventListener('click', startCamera);
+        startButton.addEventListener('click', function() {
+            console.log('User clicked Start Stream button');
+            userStartedStream = true;
+            startCamera();
+        });
     }
 
     if (stopButton) {
         stopButton.addEventListener('click', stopCamera);
     }
 
-    // Optional: Auto-start with error recovery
-    setTimeout(() => {
-        console.log('Auto-starting video stream...');
-        startCamera();
-
-        // If auto-start fails, re-enable the start button after 5 seconds
-        setTimeout(() => {
-            if (!videoStream && startButton) {
-                startButton.disabled = false;
-                console.log('Auto-start failed - start button re-enabled');
-            }
-        }, 5000);
-    }, 2000);
+    // Video stream is now manual - only starts when user clicks Start Stream button
+    console.log('✅ Video stream initialization complete');
+    console.log('🔴 Stream is stopped - Click "Start Stream" button to begin');
+    console.log('userStartedStream flag:', userStartedStream);
 
     // Start notification polling
     startNotificationPolling();

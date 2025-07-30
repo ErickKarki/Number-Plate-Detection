@@ -22,9 +22,6 @@
             <a href="/Records" class="nav-link active">
                 <i class="fas fa-database"></i> Records
             </a>
-            <a href="/about" class="nav-link">
-                <i class="fas fa-info-circle"></i> About
-            </a>
         </div>
         
         <div class="nav-actions">
@@ -62,6 +59,9 @@
             <a id="downloadCsvLink" href="{% url 'download_csv' %}" class="download-btn">
                 <i class="fas fa-download"></i> Download CSV
             </a>
+            <button id="clearRecordsBtn" class="download-btn danger" onclick="confirmClearRecords()" style="background-color: var(--danger); margin-left: 0.5rem;">
+                <i class="fas fa-trash"></i> Clear All Records
+            </button>
         </div>
 
         <!-- Records Table -->
@@ -247,6 +247,30 @@
         </div>
     </div>
 
+    <!-- Confirmation Modal -->
+    <div id="confirmModal" class="image-modal" style="display: none;">
+        <div class="modal-backdrop" onclick="closeConfirmModal()">
+            <div class="modal-content" onclick="event.stopPropagation();" style="max-width: 500px; text-align: center; padding: 2rem;">
+                <div style="font-size: 3rem; color: var(--danger); margin-bottom: 1rem;">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+                <h2 style="color: var(--text-primary); margin-bottom: 1rem;">Clear All Records?</h2>
+                <p style="color: var(--text-secondary); margin-bottom: 2rem; line-height: 1.5;">
+                    This action will permanently delete <strong>all traffic records</strong> from the database. 
+                    This cannot be undone.
+                </p>
+                <div style="display: flex; gap: 1rem; justify-content: center;">
+                    <button class="cyberpunk-btn" onclick="closeConfirmModal()" style="background: var(--gray-600);">
+                        <i class="fas fa-times"></i> Cancel
+                    </button>
+                    <button class="cyberpunk-btn danger" onclick="clearAllRecords(); closeConfirmModal();" style="background: var(--danger);">
+                        <i class="fas fa-trash"></i> Delete All
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Clean JavaScript -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script>
@@ -363,6 +387,64 @@
             }
         }
 
+        // Clear Records Functions
+        function confirmClearRecords() {
+            const modal = document.getElementById('confirmModal');
+            if (modal) {
+                modal.style.display = 'flex';
+                setTimeout(() => {
+                    modal.style.opacity = '1';
+                }, 10);
+            }
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirmModal');
+            if (modal) {
+                modal.style.opacity = '0';
+                setTimeout(() => {
+                    modal.style.display = 'none';
+                }, 300);
+            }
+        }
+
+        function clearAllRecords() {
+            const clearBtn = document.getElementById('clearRecordsBtn');
+            const originalText = clearBtn.innerHTML;
+            
+            // Show loading state
+            clearBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Clearing...';
+            clearBtn.disabled = true;
+
+            $.ajax({
+                url: '/clear_records/',
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken'),
+                    'Content-Type': 'application/json'
+                },
+                success: function(response) {
+                    if (response.status === 'success') {
+                        // Show success message
+                        alert('✅ All records have been successfully cleared!');
+                        
+                        // Reload the page to show empty table
+                        window.location.reload();
+                    } else {
+                        alert('❌ Error: ' + (response.message || 'Failed to clear records'));
+                        clearBtn.innerHTML = originalText;
+                        clearBtn.disabled = false;
+                    }
+                },
+                error: function(xhr, status, error) {
+                    console.error('Error clearing records:', error);
+                    alert('❌ Error clearing records. Please try again.');
+                    clearBtn.innerHTML = originalText;
+                    clearBtn.disabled = false;
+                }
+            });
+        }
+
         // Keyboard shortcuts
         document.addEventListener('keydown', function(e) {
             // Ctrl/Cmd + F to focus search
@@ -371,9 +453,10 @@
                 document.getElementById('searchInput').focus();
             }
             
-            // Escape to close modal
+            // Escape to close modals
             if (e.key === 'Escape') {
                 closeImageModal();
+                closeConfirmModal();
             }
         });
     </script>

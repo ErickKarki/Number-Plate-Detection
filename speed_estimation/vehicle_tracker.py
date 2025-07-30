@@ -3,6 +3,8 @@ import supervision as sv
 import numpy as np
 import cv2
 from collections import deque
+import threading
+import queue
 from speed_estimation.utils.speed import calculate_speed
 from speed_estimation.utils.nepaliframe import draw_nepali_text_on_frame
 from speed_estimation.config import perspective_matrix
@@ -29,10 +31,95 @@ os.makedirs(save_dir, exist_ok=True)
 saved_tracker_ids = set()
 plate_memory = {}
 
+# Create processing queue for heavy operations
+processing_queue = queue.Queue(maxsize=50)  # Limit queue size to prevent memory issues
+processing_thread = None
+
+def process_heavy_operations():
+    """Background thread to handle heavy processing operations"""
+    global processing_queue
+    while True:
+        try:
+            task = processing_queue.get(timeout=5)  # 5 second timeout
+            if task is None:  # Shutdown signal
+                break
+                
+            task_type = task['type']
+            if task_type == 'save_violation':
+                try:
+                    # Extract task data
+                    request = task['request']
+                    tracker_id = task['tracker_id']
+                    speed = task['speed']
+                    crop = task['crop']
+                    
+                    # Save vehicle image
+                    filename = f"{SPEEDING_DIR}/Vehicle_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{tracker_id}_{int(speed)}.jpg"
+                    cv2.imwrite(filename, crop)
+                    print(f"Saved speeding vehicle crop to {filename}")
+
+                    # Process license plate detection
+                    license_detections = detect_license_plate(request, crop)
+                    if license_detections:
+                        crop_height, crop_width = crop.shape[:2]
+                        (lx1, ly1, lx2, ly2), plate_text, license_photo = license_detections[0]
+                        
+                        # Save license plate image
+                        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")  
+                        platefilename = os.path.join(save_dir, f"LicensePlate_{timestamp}.jpg")
+                        cv2.imwrite(platefilename, license_photo)
+                        
+                        # Update plate memory (thread-safe)
+                        plate_memory[tracker_id] = {
+                            "relative_bbox": (lx1, ly1, lx2, ly2),
+                            "plate_text": plate_text,
+                            "crop_dims": (crop_width, crop_height)
+                        }
+                        
+                        # Save record to database
+                        if len(plate_text) > 4:
+                            record = save_record(request, speed, 1, filename, platefilename, plate_text)
+                            print(f"Detected license text: {plate_text}")
+                            match_license_plate(request, record)
+                            
+                    # Mark as processed
+                    saved_tracker_ids.add(tracker_id)
+                    
+                except Exception as e:
+                    print(f"Error processing violation for tracker {tracker_id}: {e}")
+                    
+            processing_queue.task_done()
+            
+        except queue.Empty:
+            continue  # No tasks to process, continue waiting
+        except Exception as e:
+            print(f"Error in processing thread: {e}")
+
+# Start processing thread
+if processing_thread is None or not processing_thread.is_alive():
+    processing_thread = threading.Thread(target=process_heavy_operations, daemon=True)
+    processing_thread.start()
+
 def track_vehicles(request,frame: np.ndarray, detections: sv.Detections, fps) -> tuple[np.ndarray, sv.Detections]:
     print("FPS:", fps)
     # Update tracker with the latest detections
     tracked_detections = tracker.update_with_detections(detections)
+    
+    # Memory cleanup - remove old data for inactive trackers
+    active_tracker_ids = set(tracked_detections.tracker_id) if len(tracked_detections.tracker_id) > 0 else set()
+    
+    # Clean up old vehicle positions (keep only active trackers)
+    inactive_ids = set(vehicle_positions.keys()) - active_tracker_ids
+    for inactive_id in list(inactive_ids)[:10]:  # Limit cleanup to prevent lag
+        if inactive_id in vehicle_positions:
+            del vehicle_positions[inactive_id]
+    
+    # Clean up old plate memory (keep only recent trackers)
+    if len(plate_memory) > 100:  # Only cleanup when memory gets large
+        old_plate_ids = set(plate_memory.keys()) - active_tracker_ids
+        for old_id in list(old_plate_ids)[:20]:  # Limit cleanup
+            if old_id in plate_memory:
+                del plate_memory[old_id]
 
     labels = []
     # print(f"Tracker IDs this frame: {tracked_detections.tracker_id}")
@@ -71,6 +158,11 @@ def track_vehicles(request,frame: np.ndarray, detections: sv.Detections, fps) ->
         else:
             conf_text = "N/A"
         speed_limit = get_speed_limit(request)
+        # Handle None speed_limit with default value
+        if speed_limit is None:
+            speed_limit = 50  # Default speed limit if not set
+            print(f"[WARNING] Speed limit is None, using default {speed_limit} km/h")
+        
         # Annotate label and log
         if speed <= speed_limit:
             label = f"ID {tracker_id} {speed:.1f} km/h {conf_text}"
@@ -78,7 +170,7 @@ def track_vehicles(request,frame: np.ndarray, detections: sv.Detections, fps) ->
             label = f"ID {tracker_id} {speed:.1f} km/h Overspeeding {conf_text}"
         
         labels.append(label)
-        print(f"[TRACK] Vehicle ID {tracker_id} | Speed: {speed:.1f} km/h")
+        print(f"[TRACK] Vehicle ID {tracker_id} | Speed: {speed:.1f} km/h | Limit: {speed_limit} km/h")
 
         # if speed > 15:
         if speed > speed_limit:
@@ -89,32 +181,23 @@ def track_vehicles(request,frame: np.ndarray, detections: sv.Detections, fps) ->
                     print(f"[WARNING] Invalid crop for vehicle {tracker_id}, skipping.")
                     continue
                 if crop.size > 0:
-                    # saved_tracker_ids.add(tracker_id) #To be removed
-                    filename = f"{SPEEDING_DIR}/Vehicle_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{tracker_id}_{int(speed)}.jpg"
-                    cv2.imwrite(filename, crop)
-                    print(f"Saved speeding vehicle crop to {filename}")
-
-                    license_detections = detect_license_plate(request,crop)
-                    # license_detections=None
-                    if license_detections:
-                        crop_height,crop_width=crop.shape[:2]
-                        # Assume only one plate per vehicle
-                        (lx1, ly1, lx2, ly2), plate_text ,license_photo = license_detections[0]
-                        relative_bbox = (lx1, ly1, lx2, ly2)
-                        plate_memory[tracker_id] = {
-                        "relative_bbox": relative_bbox,
-                        "plate_text": plate_text,
-                        "crop_dims": (crop_width, crop_height)
-                                   }
-                        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")  
-                        platefilename = os.path.join(save_dir, f"LicensePlate_{timestamp}.jpg")
-                        cv2.imwrite(platefilename, license_photo)
-                        
-                        saved_tracker_ids.add(tracker_id)  # Mark as saved
-                        if len(plate_text) > 4:
-                            record=save_record(request,speed, 1, filename,platefilename,plate_text)
-                            print(f"Detected license text: {plate_text}")
-                            match_license_plate(request,record)
+                    # Queue heavy processing operations instead of doing them synchronously
+                    try:
+                        task = {
+                            'type': 'save_violation',
+                            'request': request,
+                            'tracker_id': tracker_id,
+                            'speed': speed,
+                            'crop': crop.copy()  # Make a copy to avoid frame corruption
+                        }
+                        processing_queue.put_nowait(task)
+                        print(f"Queued processing for vehicle {tracker_id} at {speed:.1f} km/h")
+                        # Mark immediately to prevent duplicates
+                        saved_tracker_ids.add(tracker_id)
+                    except queue.Full:
+                        print(f"Processing queue full, skipping vehicle {tracker_id}")
+                        # Mark as saved to prevent continuous attempts
+                        saved_tracker_ids.add(tracker_id)
 
         if tracker_id in plate_memory:
             rel = plate_memory[tracker_id]["relative_bbox"]

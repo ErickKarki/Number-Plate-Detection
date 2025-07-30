@@ -12,7 +12,7 @@ urlpatterns = [
     path('notifications/', views.get_notifications, name='get_notifications'),
     path('notifications/clear/', views.clear_notifications, name='clear_notifications'),
     path('notifications/stats/', views.get_notification_stats, name='get_notification_stats'),
-    path('about/',views.about,name='about'),
     path('api/records/', views.get_records, name='get_records'),
     path('download-csv/', views.download_csv, name='download_csv'),
+    path('clear_records/', views.clear_records, name='clear_records'),
 ]

@@ -3,11 +3,11 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
 # Sender credentials
-sender_email = "aryanajayshah@gmail.com"
+sender_email = "erickkarki@gmail.com"
 app_password = "vrxupzfxwzfhqego"  
 
 # Recipient list
-recipients = ["realajaryan@gmail.com", "aakriti.201201@ncit.edu.np"]
+recipients = ["erickkarki@gmail.com"]
 
 # Email content
 subject = "Overspeeding Fine Alert"

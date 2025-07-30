@@ -22,9 +22,6 @@
             <a href="/Records" class="nav-link">
                 <i class="fas fa-database"></i> Records
             </a>
-            <a href="/about" class="nav-link">
-                <i class="fas fa-info-circle"></i> About
-            </a>
         </div>
         
         <div class="nav-actions">
@@ -268,37 +265,9 @@
                 });
             }
             
-            // Initialize video stream
-            initializeVideoStream();
+            // Video stream initialization is handled by video_stream.js
+            console.log('Base template initialized - video stream handled by external script');
         });
-
-        function initializeVideoStream() {
-            const videoStream = document.getElementById('video-stream');
-            const loadingIndicator = document.getElementById('loading-indicator');
-            const videoError = document.getElementById('video-error');
-            
-            if (videoStream && loadingIndicator) {
-                // Show loading initially
-                loadingIndicator.style.display = 'flex';
-                
-                // Try to load video stream
-                const videoUrl = videoStream.getAttribute('data-url');
-                if (videoUrl) {
-                    videoStream.src = videoUrl;
-                    
-                    videoStream.onload = function() {
-                        loadingIndicator.style.display = 'none';
-                    };
-                    
-                    videoStream.onerror = function() {
-                        loadingIndicator.style.display = 'none';
-                        if (videoError) {
-                            videoError.style.display = 'flex';
-                        }
-                    };
-                }
-            }
-        }
 
         // Server Status Check
         function checkServerStatus() {
