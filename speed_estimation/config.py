@@ -6,7 +6,7 @@ license_detection_model_path='models/LP_Detector.pt'
 PlateReaderModel='models/Character_Detection_model.pt'
 MAC_ADDRESS = get_mac_address()
 
-video_path="Test_Videos/vid.mp4"
+video_path="Test_Videos/vid1.mp4"
 
 src_points = np.float32([(2, 165), (267, 139), (899, 283), (212, 541)])
 dst_points = np.float32([[0, 0],[10, 0],[10, 30], [0, 30]])

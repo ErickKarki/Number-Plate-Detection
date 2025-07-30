@@ -279,7 +279,7 @@ def download_csv(request):
             record.licenseplate_no or 'N/A',
             record.speed,
             record.date.strftime('%Y-%m-%d'),
-            'Exceeding' if record.speed > record.station.speed_limit else 'Normal'
+            'Exceeding' if record.speed > record.stationID.speed_limit else 'Normal'
         ])
     
     return response
